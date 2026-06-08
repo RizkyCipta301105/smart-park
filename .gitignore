@@ -1,0 +1,20 @@
+# Frontend (React)
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+frontend/.DS_Store
+
+# Backend (Golang)
+backend/smartpark-backend
+backend/smartpark-backend.exe
+backend/vendor/
+backend/.env
+
+# IoT & Database
+database/*.db
+database/*.sqlite
+
+# OS Files
+.DS_Store
+Thumbs.db

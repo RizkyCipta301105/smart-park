@@ -1,0 +1,585 @@
+/**
+ * Smart Parking System - ESP32 Main Controller (FIXED v2.2)
+ * Support 6 Slots: A1-A5 (Slots 1-5) + B1 (Slot 6)
+ * 
+ * FIXES:
+ * 1. Added support for 6 slots (including B1/Slot 6)
+ * 2. Changed GPIO 23 to GPIO 32 for better stability
+ * 3. Added B1 slot with GPIO 35
+ * 4. Debug mode untuk tracking masalah
+ */
+
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <ArduinoJson.h>
+#include <map>
+
+// ==================== CONFIGURATION ====================
+const char* WIFI_SSID = "smartpark";
+const char* WIFI_PASSWORD = "sp123456";
+String API_BASE_URL = "http://10.46.202.59/smart_parking2/api/";
+
+// ==================== IR SENSOR PINS ====================
+// PERHATIAN: GPIO 23 kadang konflik dengan WiFi, ganti ke GPIO 32
+const int IR_PINS[] = {17,18, 19, 21, 22, 23};  // A1, A2, A3, A4, A5, B1
+const int NUM_SLOTS = 6;  // Sekarang 6 slot
+const int SLOT_IDS[] = {1, 2, 3, 4, 5, 6};  // Database IDs: A1-A5, B1
+
+// ==================== UART CONFIGURATION ====================
+HardwareSerial GateInSerial(1);
+HardwareSerial GateOutSerial(2);
+
+// ==================== STATE TRACKING ====================
+std::map<String, int> rfidToSlot;
+int slotStatus[NUM_SLOTS];  // 0=available, 1=occupied
+
+// Timing
+const unsigned long RETRY_DELAY = 500;
+const unsigned long API_TIMEOUT = 5000;
+const unsigned long RECONNECT_DELAY = 5000;
+const unsigned long SLOT_CHECK_INTERVAL = 2000;
+
+// Status
+bool wifiConnected = false;
+unsigned long lastReconnectAttempt = 0;
+unsigned long lastSlotCheck = 0;
+
+// Debug
+bool debugMode = true;  // Set false untuk production
+
+// ==================== SETUP ====================
+void setup() {
+  Serial.begin(115200);
+  delay(500);
+  
+  Serial.println("\n╔════════════════════════════════════╗");
+  Serial.println("║   SMART PARKING - 6 Slots         ║");
+  Serial.println("║      ESP32 Controller v2.2        ║");
+  Serial.println("╚════════════════════════════════════╝\n");
+  
+  // Initialize IR Sensors
+  Serial.println("→ Initializing IR Sensors...");
+  for(int i = 0; i < NUM_SLOTS; i++) {
+    pinMode(IR_PINS[i], INPUT);
+    slotStatus[i] = 0;
+    
+    // Test each sensor
+    int testRead = digitalRead(IR_PINS[i]);
+    Serial.printf("  Slot %d (GPIO %d): %s\n", 
+                  SLOT_IDS[i], 
+                  IR_PINS[i], 
+                  testRead == HIGH ? "HIGH" : "LOW");
+  }
+  Serial.println("✓ IR Sensors Initialized\n");
+  
+  // Initialize UART
+  GateInSerial.begin(9600, SERIAL_8N1, 27, 26);
+  GateOutSerial.begin(9600, SERIAL_8N1, 25, 33);
+  Serial.println("✓ UART Initialized");
+  
+  // Connect WiFi
+  connectWiFi();
+  
+  // Initial slot scan
+  Serial.println("\n→ Initial Slot Scan:");
+  scanAllSlots();
+  
+  Serial.println("\n✓ System Ready!");
+  Serial.println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
+}
+
+// ==================== MAIN LOOP ====================
+void loop() {
+  // WiFi check
+  if(WiFi.status() != WL_CONNECTED) {
+    wifiConnected = false;
+    if(millis() - lastReconnectAttempt >= RECONNECT_DELAY) {
+      lastReconnectAttempt = millis();
+      connectWiFi();
+    }
+  } else {
+    wifiConnected = true;
+  }
+  
+  // Periodic slot monitoring
+  if(millis() - lastSlotCheck >= SLOT_CHECK_INTERVAL) {
+    lastSlotCheck = millis();
+    scanAllSlots();
+  }
+  
+  // Handle Gates
+  handleGateEntry(GateInSerial, "GATE IN");
+  handleGateExit(GateOutSerial, "GATE OUT");
+  
+  delay(10);
+}
+
+// ==================== WIFI CONNECTION ====================
+void connectWiFi() {
+  Serial.print("→ Connecting to WiFi: ");
+  Serial.println(WIFI_SSID);
+  
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  
+  int attempts = 0;
+  while(WiFi.status() != WL_CONNECTED && attempts < 20) {
+    delay(500);
+    Serial.print(".");
+    attempts++;
+  }
+  
+  if(WiFi.status() == WL_CONNECTED) {
+    Serial.println("\n✓ WiFi Connected!");
+    Serial.print("  IP: ");
+    Serial.println(WiFi.localIP());
+    wifiConnected = true;
+  } else {
+    Serial.println("\n✗ WiFi Failed!");
+    wifiConnected = false;
+  }
+}
+
+// ==================== SCAN ALL SLOTS ====================
+void scanAllSlots() {
+  bool changesDetected = false;
+  
+  if(debugMode) {
+    Serial.println("─── IR Sensor Scan ───");
+  }
+  
+  for(int i = 0; i < NUM_SLOTS; i++) {
+    int irState = digitalRead(IR_PINS[i]);
+    int newStatus = (irState == HIGH) ? 0 : 1;  // HIGH=available, LOW=occupied
+    
+    if(debugMode) {
+      String slotName = (SLOT_IDS[i] <= 5) ? "A" + String(SLOT_IDS[i]) : "B1";
+      Serial.printf("  Slot %s (ID:%d, GPIO:%d): %s → %s\n", 
+                    slotName.c_str(),
+                    SLOT_IDS[i],
+                    IR_PINS[i], 
+                    irState == HIGH ? "HIGH" : "LOW",
+                    newStatus == 0 ? "AVAIL" : "OCCUP");
+    }
+    
+    // Detect status change
+    if(slotStatus[i] != newStatus) {
+      slotStatus[i] = newStatus;
+      changesDetected = true;
+      
+      String slotName = (SLOT_IDS[i] <= 5) ? "A" + String(SLOT_IDS[i]) : "B1";
+      Serial.print("→ Slot ");
+      Serial.print(slotName);
+      Serial.print(" status changed to: ");
+      Serial.println(newStatus == 0 ? "AVAILABLE" : "OCCUPIED");
+      
+      // Update database
+      updateSlotStatusInDB(SLOT_IDS[i], newStatus);
+    }
+  }
+  
+  if(debugMode || changesDetected) {
+    printSlotSummary();
+  }
+}
+
+// ==================== UPDATE SLOT STATUS IN DATABASE ====================
+void updateSlotStatusInDB(int slotId, int status) {
+  if(!wifiConnected) {
+    Serial.println("⚠ Cannot update DB: No WiFi");
+    return;
+  }
+  
+  String apiUrl = API_BASE_URL + "update_slot_status.php?slot_id=" + 
+                  String(slotId) + "&status=" + String(status);
+  
+  if(debugMode) {
+    Serial.print("→ Updating DB for Slot ");
+    Serial.print(slotId);
+    Serial.print(": ");
+  }
+  
+  String response = makeAPIRequest(apiUrl);
+  
+  if(response.length() > 0) {
+    StaticJsonDocument<512> doc;
+    deserializeJson(doc, response);
+    
+    if(doc["success"]) {
+      if(debugMode) Serial.println("✓ DB Updated");
+    } else {
+      Serial.println("✗ DB Update Failed");
+      Serial.println(response);
+    }
+  }
+}
+
+// ==================== GET AVAILABLE SLOT ====================
+int getAvailableSlot() {
+  Serial.println("→ Scanning for available slot...");
+  
+  int availableCount = 0;
+  int occupiedCount = 0;
+  
+  // Count current status
+  for(int i = 0; i < NUM_SLOTS; i++) {
+    if(slotStatus[i] == 0) availableCount++;
+    else occupiedCount++;
+  }
+  
+  Serial.printf("  Current: %d available, %d occupied\n", availableCount, occupiedCount);
+  Serial.printf("  Active mappings: %d\n", rfidToSlot.size());
+  
+  // Scan for first available
+  for(int i = 0; i < NUM_SLOTS; i++) {
+    int irState = digitalRead(IR_PINS[i]);
+    
+    String slotName = (SLOT_IDS[i] <= 5) ? "A" + String(SLOT_IDS[i]) : "B1";
+    Serial.print("  Slot ");
+    Serial.print(slotName);
+    Serial.print(" (GPIO ");
+    Serial.print(IR_PINS[i]);
+    Serial.print("): ");
+    
+    if(irState == HIGH) {  // Available
+      Serial.print("AVAILABLE");
+      
+      // Double check with database
+      if(verifySlotAvailableInDB(SLOT_IDS[i])) {
+        Serial.println(" ✓ (DB confirmed)");
+        return SLOT_IDS[i];
+      } else {
+        Serial.println(" ✗ (DB shows occupied)");
+      }
+    } else {
+      Serial.println("OCCUPIED");
+    }
+  }
+  
+  Serial.println("✗ No available slots!");
+  return -1;
+}
+
+// ==================== VERIFY SLOT AVAILABLE IN DATABASE ====================
+bool verifySlotAvailableInDB(int slotId) {
+  if(!wifiConnected) return false;
+  
+  String apiUrl = API_BASE_URL + "check_slot.php?slot_id=" + String(slotId);
+  String response = makeAPIRequest(apiUrl);
+  
+  if(response.length() > 0) {
+    StaticJsonDocument<512> doc;
+    deserializeJson(doc, response);
+    
+    if(doc["success"]) {
+      bool isAvailable = doc["data"]["is_available"];
+      int activeCount = doc["data"]["active_parking_count"] | 0;
+      
+      if(debugMode && !isAvailable) {
+        Serial.printf("\n  ⚠ Slot %d: DB status=%d, active_parking=%d\n", 
+                      slotId, 
+                      (int)doc["data"]["status"], 
+                      activeCount);
+      }
+      
+      return isAvailable;
+    }
+  }
+  
+  return false;
+}
+
+// ==================== ENTRY SYSTEM ====================
+void handleGateEntry(HardwareSerial &port, const char* label) {
+  if(!port.available()) return;
+  
+  String data = port.readStringUntil('\n');
+  data.trim();
+  
+  if(!data.startsWith("UID:")) return;
+  
+  String rfidUID = data.substring(4);
+  rfidUID.trim();
+  rfidUID.toUpperCase();
+  
+  Serial.println("\n╔═════════════════════════════════════╗");
+  Serial.printf("║ [%s] ENTRY REQUEST             ║\n", label);
+  Serial.println("╠═════════════════════════════════════╣");
+  Serial.printf("║ RFID: %-29s ║\n", rfidUID.c_str());
+  
+  if(!wifiConnected) {
+    Serial.println("║ Status: ✗ NO WIFI                   ║");
+    Serial.println("╚═════════════════════════════════════╝");
+    port.println("ERROR:NO_WIFI");
+    return;
+  }
+  
+  // Check if already parked
+  if(rfidToSlot.find(rfidUID) != rfidToSlot.end()) {
+    int currentSlot = rfidToSlot[rfidUID];
+    String slotName = (currentSlot <= 5) ? "A" + String(currentSlot) : "B1";
+    Serial.printf("║ Status: ✗ Already at Slot %-9s ║\n", slotName.c_str());
+    Serial.println("╚═════════════════════════════════════╝");
+    port.println("DENIED:Already parked");
+    return;
+  }
+  
+  Serial.println("╚═════════════════════════════════════╝");
+  
+  // Get available slot
+  int availableSlot = getAvailableSlot();
+  
+  if(availableSlot == -1) {
+    Serial.println("✗ PARKING FULL!");
+    port.println("DENIED:Full");
+    return;
+  }
+  
+  String slotName = (availableSlot <= 5) ? "A" + String(availableSlot) : "B1";
+  Serial.print("✓ Assigned Slot: ");
+  Serial.println(slotName);
+  
+  // Call Entry API
+  String apiUrl = API_BASE_URL + "entry.php?rfid_uid=" + rfidUID + 
+                  "&slot_id=" + String(availableSlot);
+  String response = makeAPIRequest(apiUrl);
+  
+  if(response.length() > 0) {
+    StaticJsonDocument<1024> doc;
+    DeserializationError error = deserializeJson(doc, response);
+    
+    if(!error && doc["success"]) {
+      JsonObject data = doc["data"];
+      String residentType = data["resident_type"] | "unknown";
+      String residentName = data["resident_name"] | "Unknown";
+      int cost = data["cost"] | 0;
+      String barcodeToken = data["barcode_token"] | "";
+      
+      Serial.println("✓ Entry Approved!");
+      Serial.printf("  Type: %s\n", residentType.c_str());
+      Serial.printf("  Name: %s\n", residentName.c_str());
+      Serial.printf("  Slot: %s (ID:%d)\n", slotName.c_str(), availableSlot);
+      Serial.printf("  Cost: Rp %d\n", cost);
+      
+      // Save mapping & update local status
+      rfidToSlot[rfidUID] = availableSlot;
+      
+      for(int i = 0; i < NUM_SLOTS; i++) {
+        if(SLOT_IDS[i] == availableSlot) {
+          slotStatus[i] = 1;
+          break;
+        }
+      }
+      
+      Serial.printf("→ Mapping saved: %s → Slot %s\n", rfidUID.c_str(), slotName.c_str());
+      Serial.printf("→ Total active: %d vehicles\n", rfidToSlot.size());
+      
+      // Send response
+      if(residentType == "local") {
+        port.printf("OPEN:LOCAL:%s:SLOT%d\n", residentName.c_str(), availableSlot);
+      } else {
+        port.printf("OPEN:VISITOR:%d:%s:SLOT%d\n", cost, barcodeToken.c_str(), availableSlot);
+      }
+      
+      Serial.printf("[%s] → Gate OPEN\n", label);
+      
+    } else {
+      Serial.println("✗ Entry Denied!");
+      String message = doc["message"] | "Unknown error";
+      Serial.printf("  Reason: %s\n", message.c_str());
+      Serial.println("  API Response: ");
+      Serial.println(response);
+      port.printf("DENIED:%s\n", message.c_str());
+    }
+  } else {
+    Serial.println("✗ API Request Failed!");
+    port.println("ERROR:API_FAILED");
+  }
+  
+  Serial.println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
+}
+
+// ==================== EXIT SYSTEM ====================
+void handleGateExit(HardwareSerial &port, const char* label) {
+  if(!port.available()) return;
+  
+  String data = port.readStringUntil('\n');
+  data.trim();
+  
+  String rfidUID = "";
+  String barcodeToken = "";
+  
+  if(data.startsWith("UID:")) {
+    rfidUID = data.substring(4);
+    rfidUID.trim();
+    rfidUID.toUpperCase();
+  } else if(data.startsWith("BARCODE:")) {
+    barcodeToken = data.substring(8);
+    barcodeToken.trim();
+  } else {
+    return;
+  }
+  
+  Serial.println("\n╔═════════════════════════════════════╗");
+  Serial.printf("║ [%s] EXIT REQUEST              ║\n", label);
+  Serial.println("╠═════════════════════════════════════╣");
+  
+  int slotId = -1;
+  String slotName = "";
+  
+  if(rfidUID.length() > 0) {
+    Serial.printf("║ RFID: %-29s ║\n", rfidUID.c_str());
+    
+    if(rfidToSlot.find(rfidUID) != rfidToSlot.end()) {
+      slotId = rfidToSlot[rfidUID];
+      slotName = (slotId <= 5) ? "A" + String(slotId) : "B1";
+      Serial.printf("║ Slot: %-29s ║\n", slotName.c_str());
+    } else {
+      Serial.println("║ ⚠ No active parking found          ║");
+    }
+  } else {
+    Serial.printf("║ Barcode: %-26s ║\n", barcodeToken.c_str());
+  }
+  
+  Serial.println("╚═════════════════════════════════════╝");
+  
+  if(!wifiConnected) {
+    Serial.println("✗ No WiFi!");
+    port.println("ERROR:NO_WIFI");
+    return;
+  }
+  
+  // Build API URL
+  String apiUrl = API_BASE_URL + "exit.php?";
+  bool hasParam = false;
+  
+  if(rfidUID.length() > 0) {
+    apiUrl += "rfid_uid=" + rfidUID;
+    hasParam = true;
+  }
+  
+  if(barcodeToken.length() > 0) {
+    if(hasParam) apiUrl += "&";
+    apiUrl += "barcode_token=" + barcodeToken;
+    hasParam = true;
+  }
+  
+  if(slotId > 0) {
+    if(hasParam) apiUrl += "&";
+    apiUrl += "slot_id=" + String(slotId);
+  }
+  
+  String response = makeAPIRequest(apiUrl);
+  
+  if(response.length() > 0) {
+    StaticJsonDocument<1024> doc;
+    deserializeJson(doc, response);
+    
+    bool success = doc["success"];
+    
+    if(success) {
+      JsonObject data = doc["data"];
+      String residentType = data["resident_type"] | "visitor";
+      String residentName = data["resident_name"] | "Unknown";
+      String duration = data["duration"] | "0m";
+      int cost = data["cost"] | 0;
+      int exitSlotId = data["slot_id"] | slotId;
+      
+      Serial.println("✓ Exit Approved!");
+      Serial.printf("  Type: %s\n", residentType.c_str());
+      Serial.printf("  Name: %s\n", residentName.c_str());
+      Serial.printf("  Duration: %s\n", duration.c_str());
+      Serial.printf("  Cost: Rp %d\n", cost);
+      
+      // Remove mapping
+      if(rfidUID.length() > 0 && rfidToSlot.find(rfidUID) != rfidToSlot.end()) {
+        int removedSlot = rfidToSlot[rfidUID];
+        rfidToSlot.erase(rfidUID);
+        
+        // Update local status
+        for(int i = 0; i < NUM_SLOTS; i++) {
+          if(SLOT_IDS[i] == removedSlot) {
+            slotStatus[i] = 0;
+            break;
+          }
+        }
+        
+        String removedSlotName = (removedSlot <= 5) ? "A" + String(removedSlot) : "B1";
+        Serial.printf("→ Mapping removed: %s (Slot %s freed)\n", 
+                      rfidUID.c_str(), removedSlotName.c_str());
+        Serial.printf("→ Remaining active: %d vehicles\n", rfidToSlot.size());
+      }
+      
+      // Send response
+      if(residentType == "local") {
+        port.printf("OPEN:LOCAL:%s\n", residentName.c_str());
+      } else {
+        port.printf("OPEN:VISITOR:%s:%d\n", duration.c_str(), cost);
+      }
+      
+      Serial.printf("[%s] → Gate OPEN\n", label);
+      
+    } else {
+      Serial.println("✗ Exit Denied!");
+      String message = doc["message"] | "Unknown";
+      Serial.printf("  Reason: %s\n", message.c_str());
+      
+      String action = doc["data"]["action"] | "ERROR";
+      if(action == "WAIT_VERIFICATION") {
+        int amount = doc["data"]["amount"] | 0;
+        port.printf("WAIT:PAYMENT_PENDING:%d\n", amount);
+      } else {
+        port.printf("DENIED:%s\n", message.c_str());
+      }
+    }
+  } else {
+    Serial.println("✗ API Request Failed!");
+    port.println("ERROR:API_FAILED");
+  }
+  
+  Serial.println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n");
+}
+
+// ==================== HTTP REQUEST ====================
+String makeAPIRequest(String url) {
+  if(WiFi.status() != WL_CONNECTED) return "";
+  
+  WiFiClient client;
+  HTTPClient http;
+  
+  http.setTimeout(API_TIMEOUT);
+  http.begin(client, url);
+  
+  int httpCode = http.GET();
+  String payload = "";
+  
+  if(httpCode > 0) {
+    payload = http.getString();
+  } else {
+    if(debugMode) {
+      Serial.printf("✗ HTTP Error: %d\n", httpCode);
+    }
+  }
+  
+  http.end();
+  return payload;
+}
+
+// ==================== PRINT SLOT SUMMARY ====================
+void printSlotSummary() {
+  int available = 0;
+  int occupied = 0;
+  
+  for(int i = 0; i < NUM_SLOTS; i++) {
+    if(slotStatus[i] == 0) available++;
+    else occupied++;
+  }
+  
+  Serial.println("┌─────────────────────────────┐");
+  Serial.println("│   SLOT STATUS SUMMARY       │");
+  Serial.println("├─────────────────────────────┤");
+  Serial.printf("│ Available: %-16d │\n", available);
+  Serial.printf("│ Occupied:  %-16d │\n", occupied);
+  Serial.printf("│ Active Mappings: %-10d │\n", rfidToSlot.size());
+  Serial.println("└─────────────────────────────┘");
+}

@@ -32,6 +32,7 @@ String lastUID = "";
 unsigned long lastScan = 0;
 unsigned long gateOpenedAt = 0;
 unsigned long lastIRChange = 0;
+String currentFreeSlots = "A1,A2,A3,A4,A5"; // Default
 
 // TIMING
 const unsigned long MOVE_DURATION = 1200;
@@ -111,7 +112,7 @@ void setup() {
   beepOK();
   delay(1500);
   
-  display("Tap RFID Card", "to Enter");
+  display("Tap RFID Card", "Kosong:" + currentFreeSlots);
   
   Serial.println("=== Gate IN Ready ===");
   Serial.println("IR Status: " + String(digitalRead(IR_GATE)));
@@ -120,6 +121,19 @@ void setup() {
 // MAIN LOOP
 void loop() {
   if(!gateOpen) {
+    // Cek apakah ada update slot kosong dari ESP32 saat nganggur
+    if (espSerial.available()) {
+      String msg = espSerial.readStringUntil('\n');
+      msg.trim();
+      if(msg.startsWith("FREE:")) {
+        currentFreeSlots = msg.substring(5);
+        if(currentFreeSlots == "FULL") {
+          display("PARKIR PENUH", "Silakan tunggu");
+        } else {
+          display("Tap RFID Card", "Free:" + currentFreeSlots);
+        }
+      }
+    }
     handleRFIDScan();
   } else {
     handleGateOpen();
@@ -239,7 +253,11 @@ void handleRFIDScan() {
     delay(2000);
   }
   
-  display("Tap RFID Card", "to Enter");
+  if(currentFreeSlots == "FULL") {
+    display("PARKIR PENUH", "Silakan tunggu");
+  } else {
+    display("Tap RFID Card", "Free:" + currentFreeSlots);
+  }
   
   rfid.PICC_HaltA();
   rfid.PCD_StopCrypto1();
@@ -316,6 +334,10 @@ void closeGate() {
   vehiclePassed = false;
   
   delay(500);
-  display("Tap RFID Card", "to Enter");
+  if(currentFreeSlots == "FULL") {
+    display("PARKIR PENUH", "Silakan tunggu");
+  } else {
+    display("Tap RFID Card", "Free:" + currentFreeSlots);
+  }
   Serial.println("Gate closed, ready for next vehicle");
 }

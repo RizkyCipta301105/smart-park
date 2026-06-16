@@ -38,24 +38,24 @@ export default function ParkingSlots() {
   }, []);
 
   return (
-    <div className="bg-white/70 backdrop-blur-xl border border-white/40 rounded-3xl shadow-sm p-8 h-full flex flex-col">
+    <div className="glass-panel rounded-3xl p-8 h-full flex flex-col">
       <div className="flex justify-between items-center mb-8">
         <div>
-          <h2 className="text-2xl font-black text-gray-800 tracking-tight">Live Map</h2>
-          <p className="text-sm font-medium text-gray-500 mt-1">Real-time occupancy status</p>
+          <h2 className="text-2xl font-black text-white tracking-tight font-outfit">Live Map</h2>
+          <p className="text-sm font-medium text-indigo-300/50 mt-1">Real-time occupancy status</p>
         </div>
         
         <button 
           onClick={fetchSlots} 
           disabled={loading}
-          className="flex items-center gap-2 px-4 py-2 bg-indigo-50 text-indigo-600 rounded-xl font-bold text-sm hover:bg-indigo-100 transition-colors disabled:opacity-50"
+          className="flex items-center gap-2 px-4 py-2 bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 rounded-xl font-bold text-sm hover:bg-indigo-500/20 transition-colors disabled:opacity-50"
         >
           <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
           {loading ? 'Syncing...' : 'Sync Now'}
         </button>
       </div>
       
-      <div className="flex-1 flex items-center justify-center bg-gray-50/50 rounded-2xl border border-dashed border-gray-200 p-8">
+      <div className="flex-1 flex items-center justify-center bg-white/5 rounded-2xl border border-dashed border-white/10 p-8">
         <div className="grid grid-cols-2 md:grid-cols-3 gap-6 lg:gap-10 w-full max-w-4xl">
           {slots.map((slot, index) => (
             <motion.div 
@@ -65,13 +65,13 @@ export default function ParkingSlots() {
               key={slot.id || slot.slot_number}
               className={`relative h-48 rounded-3xl flex flex-col items-center justify-center transition-all duration-500 shadow-sm ${
                 slot.status 
-                  ? 'bg-gradient-to-br from-gray-800 to-gray-900 border-2 border-gray-700 shadow-gray-900/20' 
-                  : 'bg-white border-2 border-dashed border-emerald-300 hover:border-emerald-400 hover:bg-emerald-50/50'
+                  ? 'bg-gradient-to-br from-indigo-900/40 to-blue-900/40 border-2 border-indigo-500/30 shadow-[0_0_15px_rgba(99,102,241,0.2)]' 
+                  : 'bg-white/5 border-2 border-dashed border-emerald-500/50 hover:border-emerald-400 hover:bg-emerald-500/10 hover:shadow-[0_0_20px_rgba(16,185,129,0.2)]'
               }`}
             >
               {/* Slot Identifier Label */}
               <div className="absolute top-4 left-4">
-                <span className={`font-black text-lg ${slot.status ? 'text-gray-400' : 'text-emerald-500'}`}>
+                <span className={`font-black text-lg font-outfit ${slot.status ? 'text-indigo-300/50' : 'text-emerald-400 drop-shadow-[0_0_5px_rgba(16,185,129,0.5)]'}`}>
                   {slot.slot_number}
                 </span>
               </div>
@@ -81,21 +81,21 @@ export default function ParkingSlots() {
                   <CarFront size={64} strokeWidth={1.5} className="text-white drop-shadow-[0_0_15px_rgba(255,255,255,0.3)] mb-3" />
                   
                   {/* Badge Resident / Visitor */}
-                  <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shadow-inner ${
+                  <div className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold ${
                     slot.type === 'local' 
-                      ? 'bg-blue-500/20 text-blue-300 border border-blue-500/30' 
-                      : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                      ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30 shadow-[0_0_10px_rgba(59,130,246,0.3)]' 
+                      : 'bg-purple-500/20 text-purple-400 border border-purple-500/30 shadow-[0_0_10px_rgba(168,85,247,0.3)]'
                   }`}>
                     {slot.type === 'local' ? <UserCheck size={12} /> : <User size={12} />}
                     {slot.type === 'local' ? 'MEMBER' : 'VISITOR'}
                   </div>
                 </div>
               ) : (
-                <div className="text-emerald-500 flex flex-col items-center gap-2">
-                  <div className="w-12 h-12 rounded-full bg-emerald-100 flex items-center justify-center">
-                    <CarFront size={24} className="opacity-50" />
+                <div className="text-emerald-400 flex flex-col items-center gap-2">
+                  <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center shadow-[0_0_15px_rgba(16,185,129,0.2)]">
+                    <CarFront size={24} className="opacity-70" />
                   </div>
-                  <span className="font-bold tracking-widest text-sm opacity-80">AVAILABLE</span>
+                  <span className="font-bold tracking-widest text-sm opacity-90 drop-shadow-[0_0_8px_rgba(16,185,129,0.5)]">AVAILABLE</span>
                 </div>
               )}
             </motion.div>
@@ -106,12 +106,12 @@ export default function ParkingSlots() {
       {/* Legend */}
       <div className="mt-8 flex items-center justify-center gap-8">
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded border-2 border-dashed border-emerald-300 bg-white"></div>
-          <span className="text-sm font-bold text-gray-600">Available</span>
+          <div className="w-4 h-4 rounded border-2 border-dashed border-emerald-500/50 bg-white/5 shadow-[0_0_10px_rgba(16,185,129,0.2)]"></div>
+          <span className="text-sm font-bold text-indigo-200/70">Available</span>
         </div>
         <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded border-2 border-gray-700 bg-gray-900"></div>
-          <span className="text-sm font-bold text-gray-600">Occupied</span>
+          <div className="w-4 h-4 rounded border-2 border-indigo-500/30 bg-indigo-900/40 shadow-[0_0_10px_rgba(99,102,241,0.2)]"></div>
+          <span className="text-sm font-bold text-indigo-200/70">Occupied</span>
         </div>
       </div>
     </div>

@@ -1,13 +1,16 @@
 package controllers
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm/clause"
 	
 	"smartpark-backend/database"
 	"smartpark-backend/models"
+	"smartpark-backend/utils"
 )
 
 // EntryRequest for JSON parsing
@@ -17,13 +20,36 @@ type EntryRequest struct {
 }
 
 func GateEntry(c *fiber.Ctx) error {
-	var req EntryRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"success": false, "message": "Invalid request body"})
+	// We accept either raw JSON or encrypted payload
+	var rawBody map[string]interface{}
+	if err := c.BodyParser(&rawBody); err != nil {
+		return c.Status(400).JSON(fiber.Map{"success": false, "message": "Invalid JSON"})
 	}
 
-	if req.RfidUID == "" || req.SlotID == 0 {
-		return c.Status(400).JSON(fiber.Map{"success": false, "message": "Missing parameters"})
+	var reqData map[string]interface{}
+
+	// Check if it's encrypted
+	if encPayload, ok := rawBody["encrypted_payload"].(string); ok {
+		decryptedJSON, err := utils.DecryptAES(encPayload)
+		if err != nil {
+			return c.Status(400).JSON(fiber.Map{"success": false, "message": "Decryption failed"})
+		}
+		
+		// Parse the decrypted JSON
+		if err := json.Unmarshal(decryptedJSON, &reqData); err != nil {
+			return c.Status(400).JSON(fiber.Map{"success": false, "message": "Invalid Decrypted JSON"})
+		}
+	} else {
+		reqData = rawBody // Use raw body (for API Tester / Postman)
+	}
+
+	// Extract standard variables
+	rfidUID, _ := reqData["rfid_uid"].(string)
+	slotIDFloat, _ := reqData["slot_id"].(float64)
+	slotID := uint(slotIDFloat)
+
+	if rfidUID == "" {
+		return c.Status(400).JSON(fiber.Map{"success": false, "message": "RFID UID is required"})
 	}
 
 	tx := database.DB.Begin()
@@ -33,39 +59,43 @@ func GateEntry(c *fiber.Ctx) error {
 		}
 	}()
 
-	// 1. Cek apakah kendaraan sudah parkir
-	var activeLog models.ParkingLog
-	if err := tx.Where("rfid_uid = ? AND time_out IS NULL", req.RfidUID).First(&activeLog).Error; err == nil {
+	// 1. Cek apakah kendaraan ini sudah di dalam
+	var existingLog models.ParkingLog
+	if err := tx.Where("rfid_uid = ? AND time_out IS NULL", rfidUID).First(&existingLog).Error; err == nil {
 		tx.Rollback()
-		return c.Status(409).JSON(fiber.Map{"success": false, "message": "Vehicle already parked"})
+		return c.Status(409).JSON(fiber.Map{"success": false, "message": "Vehicle is already parked inside"})
 	}
 
-	// 2. Cek slot ketersediaan (FOR UPDATE lock)
+	// 2. Auto-Assign Slot Parkir
 	var slot models.ParkingSlot
-	// Di postgres untuk lock FOR UPDATE bisa menggunakan gorm.Expr
-	if err := tx.Clauses( /* clause.Locking{Strength: "UPDATE"} */ ).First(&slot, req.SlotID).Error; err != nil {
-		tx.Rollback()
-		return c.Status(404).JSON(fiber.Map{"success": false, "message": "Slot not found"})
-	}
-	if slot.Status {
-		tx.Rollback()
-		return c.Status(409).JSON(fiber.Map{"success": false, "message": "Slot is occupied"})
+	
+	// Coba cari slot yang di-request ESP32
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", slotID).First(&slot).Error
+	
+	// Kalau slotnya ternyata tidak ketemu atau SUDAH PENUH
+	if err != nil || slot.Status == true {
+		// Cari SEMBARANG slot yang masih kosong dengan struct BARU agar ID yang lama (1) tidak nyangkut
+		var fallbackSlot models.ParkingSlot
+		errFallback := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("status = ?", false).Order("id asc").First(&fallbackSlot).Error
+		if errFallback != nil {
+			tx.Rollback()
+			return c.Status(409).JSON(fiber.Map{"success": false, "message": "Parkir Penuh, tidak ada slot tersedia"})
+		}
+		slot = fallbackSlot // Timpa dengan slot yang baru ditemukan
 	}
 
-	// 3. Cek Resident (Member/Visitor)
+	// 3. Identifikasi jenis resident
 	var resident models.LocalResident
-	isResident := true
-	if err := tx.Where("rfid_uid = ?", req.RfidUID).First(&resident).Error; err != nil {
-		isResident = false
+	residentType := "visitor"
+	if err := tx.Where("rfid_uid = ?", rfidUID).First(&resident).Error; err == nil {
+		residentType = "local"
 	}
 
-	residentType := "visitor"
 	var residentID *uint
 	cost := 5000.0
 	paymentStatus := "pending"
 
-	if isResident {
-		residentType = "local"
+	if residentType == "local" {
 		residentID = &resident.ID
 		cost = 0
 		paymentStatus = "paid"
@@ -73,12 +103,13 @@ func GateEntry(c *fiber.Ctx) error {
 
 	// Insert Log
 	newLog := models.ParkingLog{
-		SlotID:        req.SlotID,
+		SlotID:        slot.ID,
 		ResidentID:    residentID,
-		RfidUID:       &req.RfidUID,
+		RfidUID:       &rfidUID,
 		ResidentType:  residentType,
 		Cost:          cost,
 		PaymentStatus: paymentStatus,
+		TimeIn:        time.Now(),
 	}
 
 	if err := tx.Create(&newLog).Error; err != nil {
@@ -86,11 +117,14 @@ func GateEntry(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"success": false, "message": "Failed to create log"})
 	}
 
-	// Update slot status
+	// JANGAN UPDATE STATUS SLOT DI SINI!
+	// Biarkan IR Sensor (UpdateSlot) yang mengupdate statusnya secara fisik!
+	/*
 	if err := tx.Model(&slot).Update("status", true).Error; err != nil {
 		tx.Rollback()
 		return c.Status(500).JSON(fiber.Map{"success": false, "message": "Failed to update slot"})
 	}
+	*/
 
 	// Generate payment for visitor
 	barcodeToken := ""
@@ -110,6 +144,12 @@ func GateEntry(c *fiber.Ctx) error {
 
 	tx.Commit()
 
+	// Default cost for visitor
+	var finalCost float64 = 0
+	if residentType == "visitor" {
+		finalCost = 5000
+	}
+
 	return c.JSON(fiber.Map{
 		"success": true,
 		"message": "Entry successful",
@@ -118,6 +158,8 @@ func GateEntry(c *fiber.Ctx) error {
 			"slot_id":        slot.ID,
 			"resident_type":  residentType,
 			"barcode_token":  barcodeToken,
+			"resident_name":  resident.Name,
+			"cost":           finalCost,
 		},
 	})
 }
@@ -130,12 +172,31 @@ type ExitRequest struct {
 }
 
 func GateExit(c *fiber.Ctx) error {
-	var req ExitRequest
-	if err := c.BodyParser(&req); err != nil {
-		return c.Status(400).JSON(fiber.Map{"success": false, "message": "Invalid request body"})
+	var rawBody map[string]interface{}
+	if err := c.BodyParser(&rawBody); err != nil {
+		return c.Status(400).JSON(fiber.Map{"success": false, "message": "Invalid JSON"})
 	}
 
-	if req.RfidUID == "" && req.BarcodeToken == "" {
+	var reqData map[string]interface{}
+
+	if encPayload, ok := rawBody["encrypted_payload"].(string); ok {
+		decryptedJSON, err := utils.DecryptAES(encPayload)
+		if err != nil {
+			return c.Status(400).JSON(fiber.Map{"success": false, "message": "Decryption failed"})
+		}
+		if err := json.Unmarshal(decryptedJSON, &reqData); err != nil {
+			return c.Status(400).JSON(fiber.Map{"success": false, "message": "Invalid Decrypted JSON"})
+		}
+	} else {
+		reqData = rawBody
+	}
+
+	rfidUID, _ := reqData["rfid_uid"].(string)
+	barcodeToken, _ := reqData["barcode_token"].(string)
+	slotIDFloat, _ := reqData["slot_id"].(float64)
+	slotID := uint(slotIDFloat)
+
+	if rfidUID == "" && barcodeToken == "" {
 		return c.Status(400).JSON(fiber.Map{"success": false, "message": "Missing identifier (RFID or Barcode)"})
 	}
 
@@ -150,34 +211,33 @@ func GateExit(c *fiber.Ctx) error {
 	var err error
 
 	// Strategy: Find active log
-	if req.RfidUID != "" {
-		err = tx.Where("rfid_uid = ? AND time_out IS NULL", req.RfidUID).Order("time_in desc").First(&parkingLog).Error
-	} else if req.BarcodeToken != "" {
+	if rfidUID != "" {
+		err = tx.Where("rfid_uid = ? AND time_out IS NULL", rfidUID).Order("time_in desc").First(&parkingLog).Error
+	} else if barcodeToken != "" {
 		var payment models.Payment
-		if err := tx.Where("barcode_token = ?", req.BarcodeToken).First(&payment).Error; err == nil {
+		if err := tx.Where("barcode_token = ?", barcodeToken).First(&payment).Error; err == nil {
 			err = tx.Where("id = ? AND time_out IS NULL", payment.ParkingLogID).First(&parkingLog).Error
 		}
-	} else if req.SlotID > 0 {
-		err = tx.Where("slot_id = ? AND time_out IS NULL", req.SlotID).Order("time_in desc").First(&parkingLog).Error
+	} else if slotID > 0 {
+		err = tx.Where("slot_id = ? AND time_out IS NULL", slotID).Order("time_in desc").First(&parkingLog).Error
 	}
 
 	if err != nil || parkingLog.ID == 0 {
 		tx.Rollback()
-		return c.Status(404).JSON(fiber.Map{"success": false, "message": "Active parking log not found"})
+		return c.Status(404).JSON(fiber.Map{"success": false, "message": "Belum Masuk!"})
 	}
 
 	// Verify Payment for Visitor
-	if parkingLog.ResidentType == "visitor" && parkingLog.PaymentStatus != "paid" {
+	if parkingLog.ResidentType == "visitor" {
 		var payment models.Payment
 		if err := tx.Where("parking_log_id = ?", parkingLog.ID).Order("created_at desc").First(&payment).Error; err != nil {
 			tx.Rollback()
-			return c.Status(400).JSON(fiber.Map{"success": false, "message": "Payment data not found", "action": "WAIT_VERIFICATION"})
+			return c.Status(400).JSON(fiber.Map{"success": false, "message": "Belum Bayar!"})
 		}
 		if payment.Status != "completed" {
 			tx.Rollback()
-			return c.Status(402).JSON(fiber.Map{"success": false, "message": "Payment not verified! Please pay at cashier.", "action": "WAIT_VERIFICATION"})
+			return c.Status(402).JSON(fiber.Map{"success": false, "message": "Belum Bayar!"})
 		}
-		// Update to paid
 		parkingLog.PaymentStatus = "paid"
 	}
 
@@ -191,11 +251,14 @@ func GateExit(c *fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"success": false, "message": "Failed to update log"})
 	}
 
-	// Update slot status to available
+	// JANGAN UPDATE STATUS SLOT DI SINI!
+	// Biarkan IR Sensor (UpdateSlot) yang mengupdate statusnya secara fisik!
+	/*
 	if err := tx.Model(&models.ParkingSlot{}).Where("id = ?", parkingLog.SlotID).Update("status", false).Error; err != nil {
 		tx.Rollback()
 		return c.Status(500).JSON(fiber.Map{"success": false, "message": "Failed to free slot"})
 	}
+	*/
 
 	tx.Commit()
 

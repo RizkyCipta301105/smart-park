@@ -12,17 +12,17 @@ export default function Sidebar({ activeTab, setActiveTab, onLogout }) {
   ];
 
   return (
-    <div className="w-72 bg-white/70 backdrop-blur-xl border-r border-white/20 shadow-[4px_0_24px_rgba(0,0,0,0.02)] flex flex-col z-20 relative">
+    <div className="w-72 glass-panel border-r border-white/5 flex flex-col z-20 relative rounded-r-3xl my-4 ml-4">
       <div className="p-8">
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-purple-500/30">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shadow-[0_0_15px_rgba(99,102,241,0.5)]">
             <ShieldCheck className="text-white" size={24} />
           </div>
-          <h2 className="text-2xl font-black tracking-tight text-gray-800">
-            Smart<span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-500 to-purple-600">Park</span>
+          <h2 className="text-2xl font-black tracking-tight text-white font-outfit">
+            Smart<span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-blue-500">Park</span>
           </h2>
         </div>
-        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider ml-13">Admin Portal</p>
+        <p className="text-xs font-semibold text-indigo-300/50 uppercase tracking-wider ml-13">Admin Portal</p>
       </div>
 
       <nav className="flex-1 px-4 space-y-2 mt-4">
@@ -32,14 +32,14 @@ export default function Sidebar({ activeTab, setActiveTab, onLogout }) {
             onClick={() => setActiveTab(tab.id)}
             className={`w-full relative flex items-center gap-4 px-5 py-3.5 rounded-2xl text-left transition-all duration-300 group overflow-hidden ${
               activeTab === tab.id
-                ? 'text-white font-semibold shadow-md shadow-indigo-500/20'
-                : 'text-gray-500 hover:text-gray-800 hover:bg-white/60'
+                ? 'text-white font-bold shadow-[0_0_20px_rgba(99,102,241,0.2)]'
+                : 'text-indigo-200/60 hover:text-white hover:bg-white/5'
             }`}
           >
             {activeTab === tab.id && (
               <motion.div
                 layoutId="active-tab"
-                className="absolute inset-0 bg-gradient-to-r from-indigo-500 to-purple-600"
+                className="absolute inset-0 bg-gradient-to-r from-indigo-500/80 to-blue-600/80 border border-white/10"
                 initial={false}
                 transition={{ type: 'spring', stiffness: 300, damping: 30 }}
               />
@@ -55,7 +55,7 @@ export default function Sidebar({ activeTab, setActiveTab, onLogout }) {
       <div className="p-6 mt-auto">
         <button 
           onClick={onLogout}
-          className="w-full flex items-center gap-3 px-5 py-3.5 rounded-2xl text-gray-500 hover:text-rose-600 hover:bg-rose-50 transition-colors font-bold"
+          className="w-full flex items-center gap-3 px-5 py-3.5 rounded-2xl text-indigo-200/60 hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all font-bold"
         >
           <LogOut size={20} />
           <span>Secure Logout</span>

@@ -21,4 +21,7 @@ func SetupRoutes(app *fiber.App) {
 
 	// Dashboard route
 	api.Get("/dashboard/stats", controllers.GetDashboardStats)
+	api.Get("/logs", controllers.GetAllLogs)
+	api.Get("/payment/active-visitors", controllers.GetActiveVisitors)
+	api.Post("/slots/update", controllers.UpdateSlot)
 }

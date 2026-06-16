@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { CreditCard, QrCode, Search, CheckCircle2, AlertCircle, Clock } from 'lucide-react';
+import { CreditCard, QrCode, Search, CheckCircle2, AlertCircle, Clock, Car } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function Transactions() {
@@ -8,7 +8,25 @@ export default function Transactions() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [billData, setBillData] = useState(null);
-  const [paymentStatus, setPaymentStatus] = useState('idle'); // idle, processing, success
+  const [paymentStatus, setPaymentStatus] = useState('idle');
+  const [activeVisitors, setActiveVisitors] = useState([]);
+
+  const fetchActiveVisitors = async () => {
+    try {
+      const res = await axios.get('http://localhost:8080/api/payment/active-visitors');
+      if(res.data.success) {
+        setActiveVisitors(res.data.data || []);
+      }
+    } catch(err) {
+      console.log(err);
+    }
+  };
+
+  useEffect(() => {
+    fetchActiveVisitors();
+    const interval = setInterval(fetchActiveVisitors, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   const searchBill = async (e) => {
     e.preventDefault();
@@ -87,10 +105,39 @@ export default function Transactions() {
         </form>
 
         {error && (
-          <div className="mt-6 p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-center gap-3 text-rose-600 font-medium">
+          <div className="mt-6 p-4 bg-rose-500/10 border border-rose-500/20 rounded-2xl flex items-center gap-3 text-rose-400 font-medium">
             <AlertCircle size={20} /> {error}
           </div>
         )}
+
+        {/* List Kendaraan Masuk */}
+        <div className="mt-8 pt-8 border-t border-white/10">
+          <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+            <Car size={18} className="text-indigo-400" /> Kendaraan Masuk (Belum Keluar)
+          </h3>
+          
+          <div className="space-y-3 max-h-60 overflow-y-auto pr-2 custom-scrollbar">
+            {(!activeVisitors || activeVisitors.length === 0) ? (
+              <p className="text-indigo-300/50 text-sm text-center py-4 bg-white/5 rounded-xl border border-dashed border-white/10">Tidak ada visitor di dalam parkiran.</p>
+            ) : (
+              activeVisitors.map((v, idx) => (
+                <div 
+                  key={idx} 
+                  onClick={() => setBarcode(v.barcode_token)}
+                  className="bg-white/5 hover:bg-white/10 border border-white/10 p-4 rounded-xl flex justify-between items-center cursor-pointer transition-colors group"
+                >
+                  <div>
+                    <div className="font-bold text-white font-outfit tracking-wider">{v.barcode_token}</div>
+                    <div className="text-xs text-indigo-300/70 mt-1">Masuk: {new Date(v.time_in).toLocaleTimeString()}</div>
+                  </div>
+                  <div className="text-emerald-400 font-bold text-sm bg-emerald-500/10 px-3 py-1 rounded-lg border border-emerald-500/20">
+                    Pilih
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Kanan: Mockup Gateway QRIS */}

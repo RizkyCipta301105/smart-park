@@ -7,7 +7,7 @@ import CameraFeed from './components/CameraFeed';
 import Transactions from './components/Transactions';
 import Login from './components/Login';
 import SettingsComponent from './components/Settings';
-import { Bell, Search, UserCircle2, Settings, LogOut } from 'lucide-react';
+import { Bell, Search, Settings, LogOut, Sun, Moon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 function App() {
@@ -19,7 +19,10 @@ function App() {
     return savedUser ? JSON.parse(savedUser) : null;
   });
   const [activeTab, setActiveTab] = useState('dashboard');
-  
+  const [dark, setDark] = useState(() => {
+    return localStorage.getItem('darkMode') !== 'false';
+  });
+
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [notifications, setNotifications] = useState([
@@ -29,6 +32,13 @@ function App() {
 
   const notifRef = useRef(null);
   const profileRef = useRef(null);
+
+  const toggleDark = () => {
+    setDark(d => {
+      localStorage.setItem('darkMode', String(!d));
+      return !d;
+    });
+  };
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -56,13 +66,13 @@ function App() {
 
   const renderContent = () => {
     switch (activeTab) {
-      case 'dashboard': return <Dashboard />;
-      case 'slots': return <ParkingSlots />;
-      case 'gate': return <GateActivity />;
-      case 'camera': return <CameraFeed />;
-      case 'payment': return <Transactions />;
-      case 'settings': return <SettingsComponent user={user} />;
-      default: return <Dashboard />;
+      case 'dashboard': return <Dashboard dark={dark} />;
+      case 'slots': return <ParkingSlots dark={dark} />;
+      case 'gate': return <GateActivity dark={dark} />;
+      case 'camera': return <CameraFeed dark={dark} />;
+      case 'payment': return <Transactions dark={dark} />;
+      case 'settings': return <SettingsComponent user={user} dark={dark} />;
+      default: return <Dashboard dark={dark} />;
     }
   };
 
@@ -86,70 +96,97 @@ function App() {
     return <Login onLogin={handleLogin} />;
   }
 
-  return (
-    <div className="flex h-screen bg-[#0B1120] text-gray-100 font-sans overflow-hidden selection:bg-indigo-500/30">
-      {/* Deep Cyber Ambient Glows */}
-      <div className="absolute top-[-15%] left-[-10%] w-[50%] h-[50%] bg-indigo-900/40 blur-[150px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-[-10%] right-[-5%] w-[40%] h-[50%] bg-blue-900/30 blur-[150px] rounded-full pointer-events-none" />
-      <div className="absolute top-[40%] left-[60%] w-[30%] h-[30%] bg-emerald-900/20 blur-[120px] rounded-full pointer-events-none" />
+  // ── Themed tokens ──────────────────────────────────────────────
+  const bg        = dark ? 'bg-[#0B1120]'            : 'bg-[#F5F6FA]';
+  const sidebar   = dark ? 'bg-[#0F172A] border-white/5' : 'bg-white border-gray-100';
+  const headerBg  = dark ? 'bg-[#0F172A] border-white/5' : 'bg-white border-gray-100';
+  const text      = dark ? 'text-gray-100'            : 'text-gray-900';
+  const subtext   = dark ? 'text-indigo-300/60'       : 'text-gray-400';
+  const inputBg   = dark ? 'bg-white/5 border-white/10 text-white placeholder-gray-500' : 'bg-gray-50 border-gray-200 text-gray-700 placeholder-gray-400';
+  const btnIcon   = dark ? 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white' : 'bg-gray-50 border-gray-200 text-gray-500 hover:bg-gray-100 hover:text-gray-900';
+  const dropBg    = dark ? 'bg-[#0F172A] border-white/10 shadow-[0_20px_40px_rgba(0,0,0,0.5)]' : 'bg-white border-gray-100 shadow-lg';
+  const dropItem  = dark ? 'hover:bg-white/5'         : 'hover:bg-gray-50';
+  const dropBorder= dark ? 'border-white/10'          : 'border-gray-100';
+  const scroll    = dark ? 'dark-scroll'               : 'light-scroll';
 
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} />
-      
-      <div className="flex-1 flex flex-col relative z-10 h-full">
-        <header className="px-10 py-8 flex justify-between items-center">
+  return (
+    <div className={`flex h-screen w-screen ${bg} ${text} font-sans overflow-hidden transition-colors duration-300`}>
+
+      {/* Dark mode ambient glows */}
+      {dark && <>
+        <div className="fixed top-[-15%] left-[-10%] w-[50%] h-[50%] bg-indigo-900/40 blur-[150px] rounded-full pointer-events-none" />
+        <div className="fixed bottom-[-10%] right-[-5%] w-[40%] h-[50%] bg-blue-900/30 blur-[150px] rounded-full pointer-events-none" />
+        <div className="fixed top-[40%] left-[60%] w-[30%] h-[30%] bg-emerald-900/20 blur-[120px] rounded-full pointer-events-none" />
+      </>}
+
+      {/* Sidebar */}
+      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} onLogout={handleLogout} dark={dark} />
+
+      <div className="flex-1 flex flex-col h-full overflow-hidden relative z-10 min-w-0">
+
+        {/* Header */}
+        <header className={`${headerBg} border-b px-8 py-4 flex justify-between items-center flex-shrink-0 transition-colors duration-300`}>
           <div>
-            <h1 className="text-3xl font-black text-white tracking-tight font-outfit">
-              {getPageTitle()}
-            </h1>
-            <p className="text-indigo-300/70 mt-1 font-medium text-sm flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Real-time data synchronization is active
+            <h1 className={`text-xl font-black tracking-tight font-outfit ${text}`}>{getPageTitle()}</h1>
+            <p className={`text-xs font-medium mt-0.5 flex items-center gap-1.5 ${subtext}`}>
+              <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
+              Data real-time aktif
             </p>
           </div>
-          
-          <div className="flex items-center gap-6">
-            <div className="relative group hidden md:block">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-              <input 
-                type="text" 
-                placeholder="Search plate number..." 
-                className="pl-10 pr-4 py-2.5 bg-white/5 backdrop-blur-md border border-white/10 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 shadow-sm w-64 transition-all focus:bg-white/10 text-white placeholder-gray-400"
+
+          <div className="flex items-center gap-3">
+            {/* Search */}
+            <div className="relative hidden md:block">
+              <Search className={`absolute left-3 top-1/2 -translate-y-1/2 ${dark ? 'text-gray-500' : 'text-gray-400'}`} size={15} />
+              <input
+                type="text"
+                placeholder="Cari plat nomor..."
+                className={`pl-9 pr-4 py-2 border rounded-xl text-sm focus:outline-none w-56 transition-colors ${inputBg}`}
               />
             </div>
-            
+
+            {/* Dark/Light Toggle */}
+            <button
+              onClick={toggleDark}
+              className={`p-2 border rounded-xl transition-colors ${btnIcon}`}
+              title={dark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            >
+              {dark ? <Sun size={18} /> : <Moon size={18} />}
+            </button>
+
+            {/* Notifications */}
             <div className="relative" ref={notifRef}>
-              <button 
+              <button
                 onClick={() => setShowNotifications(!showNotifications)}
-                className="relative p-2.5 bg-white/5 backdrop-blur-md border border-white/10 rounded-xl text-gray-300 hover:text-white hover:bg-white/10 shadow-sm transition-colors"
+                className={`relative p-2 border rounded-xl transition-colors ${btnIcon}`}
               >
-                <Bell size={20} />
+                <Bell size={18} />
                 {notifications.some(n => n.unread) && (
-                  <>
-                    <span className="absolute top-2 right-2.5 w-2 h-2 bg-red-500 rounded-full animate-ping"></span>
-                    <span className="absolute top-2 right-2.5 w-2 h-2 bg-red-500 rounded-full"></span>
-                  </>
+                  <span className={`absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 ${dark ? 'border-[#0F172A]' : 'border-white'}`} />
                 )}
               </button>
-              
+
               <AnimatePresence>
                 {showNotifications && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    className="absolute right-0 mt-3 w-80 glass-panel rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.5)] overflow-hidden z-50"
+                    exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                    className={`absolute right-0 mt-2 w-72 border rounded-2xl overflow-hidden z-50 ${dropBg}`}
                   >
-                    <div className="px-5 py-4 border-b border-white/10 flex justify-between items-center bg-white/5">
-                      <h3 className="font-bold text-white font-outfit">Notifications</h3>
-                      <button onClick={markAllRead} className="text-xs font-bold text-indigo-400 hover:text-indigo-300 transition-colors">Mark all read</button>
+                    <div className={`px-4 py-3 border-b flex justify-between items-center ${dropBorder} ${dark ? 'bg-white/5' : ''}`}>
+                      <h3 className={`text-sm font-bold ${text}`}>Notifikasi</h3>
+                      <button onClick={markAllRead} className={`text-xs font-semibold ${dark ? 'text-indigo-400 hover:text-indigo-300' : 'text-gray-400 hover:text-gray-700'}`}>
+                        Tandai dibaca
+                      </button>
                     </div>
-                    <div className="max-h-80 overflow-y-auto p-2">
+                    <div className={`max-h-72 overflow-y-auto p-1.5 ${scroll}`}>
                       {notifications.map(n => (
-                        <div key={n.id} className={`p-3 mb-1 rounded-xl flex gap-3 hover:bg-white/5 transition-colors ${n.unread ? 'bg-indigo-500/10 border border-indigo-500/20' : 'border border-transparent'}`}>
-                          <div className={`w-2 h-2 mt-1.5 rounded-full ${n.unread ? 'bg-indigo-400 shadow-[0_0_8px_rgba(99,102,241,0.8)]' : 'bg-transparent'}`} />
+                        <div key={n.id} className={`p-3 rounded-xl flex gap-3 transition-colors cursor-pointer ${dropItem} ${n.unread ? (dark ? 'bg-indigo-500/10' : 'bg-blue-50/50') : ''}`}>
+                          <div className={`w-2 h-2 mt-1.5 rounded-full flex-shrink-0 ${n.unread ? (dark ? 'bg-indigo-400' : 'bg-blue-500') : (dark ? 'bg-white/20' : 'bg-gray-200')}`} />
                           <div>
-                            <p className={`text-sm ${n.unread ? 'font-bold text-gray-100' : 'font-medium text-gray-400'}`}>{n.text}</p>
-                            <p className="text-xs font-medium text-indigo-300/50 mt-1">{n.time}</p>
+                            <p className={`text-xs ${n.unread ? (dark ? 'font-bold text-gray-100' : 'font-semibold text-gray-900') : (dark ? 'text-gray-400' : 'text-gray-500')}`}>{n.text}</p>
+                            <p className={`text-[11px] mt-0.5 ${dark ? 'text-indigo-300/40' : 'text-gray-400'}`}>{n.time}</p>
                           </div>
                         </div>
                       ))}
@@ -158,41 +195,42 @@ function App() {
                 )}
               </AnimatePresence>
             </div>
-            
+
+            {/* Profile */}
             <div className="relative" ref={profileRef}>
-              <div 
+              <div
                 onClick={() => setShowProfile(!showProfile)}
-                className="flex items-center gap-3 p-1.5 pr-4 bg-white/5 backdrop-blur-md border border-white/10 rounded-full shadow-sm cursor-pointer hover:bg-white/10 transition-colors"
+                className={`flex items-center gap-2.5 p-1.5 pr-3 border rounded-xl cursor-pointer transition-colors ${dark ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-gray-50 border-gray-200 hover:bg-gray-100'}`}
               >
-                <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-500 to-blue-500 flex items-center justify-center shadow-[0_0_15px_rgba(99,102,241,0.5)] text-white font-bold text-sm">
+                <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs text-white ${dark ? 'bg-gradient-to-br from-indigo-500 to-blue-600' : 'bg-gray-900'}`}>
                   {user?.name?.charAt(0) || 'A'}
                 </div>
-                <span className="text-sm font-bold text-gray-200">{user?.name || 'Admin'}</span>
+                <span className={`text-sm font-semibold ${dark ? 'text-gray-200' : 'text-gray-700'}`}>{user?.name || 'Admin'}</span>
               </div>
 
               <AnimatePresence>
                 {showProfile && (
-                  <motion.div 
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.97 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    className="absolute right-0 mt-3 w-56 glass-panel rounded-3xl shadow-[0_20px_40px_-15px_rgba(0,0,0,0.5)] overflow-hidden z-50 p-2"
+                    exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                    className={`absolute right-0 mt-2 w-48 border rounded-2xl overflow-hidden z-50 p-1.5 ${dropBg}`}
                   >
-                    <div className="px-4 py-3 border-b border-white/10 mb-1">
-                      <p className="text-sm font-black text-white font-outfit">{user?.name || 'Admin'}</p>
-                      <p className="text-xs font-medium text-gray-400">{user?.email || 'admin@smartpark.com'}</p>
+                    <div className={`px-3 py-2.5 border-b mb-1 ${dropBorder}`}>
+                      <p className={`text-sm font-bold ${text}`}>{user?.name || 'Admin'}</p>
+                      <p className={`text-xs truncate ${dark ? 'text-gray-400' : 'text-gray-400'}`}>{user?.email}</p>
                     </div>
-                    <button 
+                    <button
                       onClick={() => { setActiveTab('settings'); setShowProfile(false); }}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors"
+                      className={`w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium rounded-lg transition-colors ${dark ? 'text-gray-300 hover:bg-white/10 hover:text-white' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}
                     >
-                      <Settings size={16} /> Account Settings
+                      <Settings size={15} /> Pengaturan
                     </button>
-                    <button 
+                    <button
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-rose-400 hover:bg-rose-500/10 rounded-xl transition-colors mt-1"
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
                     >
-                      <LogOut size={16} /> Secure Logout
+                      <LogOut size={15} /> Logout
                     </button>
                   </motion.div>
                 )}
@@ -201,15 +239,15 @@ function App() {
           </div>
         </header>
 
-        <main className="flex-1 overflow-x-hidden overflow-y-auto px-10 pb-10">
+        {/* Main Content */}
+        <main className={`flex-1 overflow-x-hidden overflow-y-auto p-6 min-w-0 ${scroll}`}>
           <AnimatePresence mode="wait">
             <motion.div
               key={activeTab}
-              initial={{ opacity: 0, y: 15 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              transition={{ duration: 0.3, ease: 'easeOut' }}
-              className="h-full"
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
             >
               {renderContent()}
             </motion.div>

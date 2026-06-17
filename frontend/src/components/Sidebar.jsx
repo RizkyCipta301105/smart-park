@@ -1,64 +1,72 @@
 import React from 'react';
-import { LayoutDashboard, Car, BoomBox, CreditCard, LogOut, ShieldCheck, Camera } from 'lucide-react';
+import { LayoutDashboard, Car, BoomBox, CreditCard, LogOut, ParkingCircle, Camera, Settings } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-export default function Sidebar({ activeTab, setActiveTab, onLogout }) {
+export default function Sidebar({ activeTab, setActiveTab, onLogout, dark }) {
   const tabs = [
-    { id: 'dashboard', name: 'Overview', icon: <LayoutDashboard size={20} /> },
-    { id: 'slots', name: 'Live Map', icon: <Car size={20} /> },
-    { id: 'gate', name: 'Gate Logs', icon: <BoomBox size={20} /> },
-    { id: 'payment', name: 'Transactions', icon: <CreditCard size={20} /> },
-    { id: 'camera', name: 'ALPR Camera', icon: <Camera size={20} /> },
+    { id: 'dashboard', name: 'Overview',     icon: <LayoutDashboard size={18} /> },
+    { id: 'slots',     name: 'Live Map',      icon: <Car size={18} /> },
+    { id: 'gate',      name: 'Gate Logs',     icon: <BoomBox size={18} /> },
+    { id: 'payment',   name: 'Transactions',  icon: <CreditCard size={18} /> },
+    { id: 'camera',    name: 'ALPR Camera',   icon: <Camera size={18} /> },
+    { id: 'settings',  name: 'Settings',      icon: <Settings size={18} /> },
   ];
 
+  const bg         = dark ? 'bg-[#0F172A] border-white/5'  : 'bg-white border-gray-100';
+  const logo       = dark ? 'text-white'                   : 'text-gray-900';
+  const sub        = dark ? 'text-indigo-300/40'           : 'text-gray-400';
+  const label      = dark ? 'text-indigo-300/40'           : 'text-gray-400';
+  const activeBtn  = dark ? 'bg-gradient-to-r from-indigo-500/80 to-blue-600/80 text-white border border-white/10' : 'bg-gray-900 text-white';
+  const inactiveBtn= dark ? 'text-indigo-200/60 hover:text-white hover:bg-white/5' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50';
+  const divider    = dark ? 'border-white/5'               : 'border-gray-100';
+  const logoutBtn  = dark ? 'text-indigo-200/50 hover:text-rose-400 hover:bg-rose-500/10' : 'text-gray-500 hover:text-red-500 hover:bg-red-50';
+
   return (
-    <div className="w-72 glass-panel border-r border-white/5 flex flex-col z-20 relative rounded-r-3xl my-4 ml-4">
-      <div className="p-8">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shadow-[0_0_15px_rgba(99,102,241,0.5)]">
-            <ShieldCheck className="text-white" size={24} />
+    <div className={`w-56 flex-shrink-0 ${bg} border-r flex flex-col z-20 relative h-full transition-colors duration-300`}>
+      {/* Logo */}
+      <div className={`px-6 py-6 border-b ${divider}`}>
+        <div className="flex items-center gap-2.5">
+          <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${dark ? 'bg-gradient-to-br from-indigo-500 to-blue-600 shadow-[0_0_14px_rgba(99,102,241,0.5)]' : 'bg-gray-900'}`}>
+            <ParkingCircle className="text-white" size={18} />
           </div>
-          <h2 className="text-2xl font-black tracking-tight text-white font-outfit">
-            Smart<span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-blue-500">Park</span>
-          </h2>
+          <span className={`text-lg font-black tracking-tight font-outfit ${logo}`}>
+            Smart<span className="text-green-500">Park</span>
+          </span>
         </div>
-        <p className="text-xs font-semibold text-indigo-300/50 uppercase tracking-wider ml-13">Admin Portal</p>
+        <p className={`text-[11px] font-medium mt-1 ml-[2.6rem] ${sub}`}>Admin Portal</p>
       </div>
 
-      <nav className="flex-1 px-4 space-y-2 mt-4">
+      {/* Nav */}
+      <nav className="flex-1 px-3 py-4 space-y-0.5">
+        <p className={`text-[10px] font-bold uppercase tracking-widest px-3 mb-3 ${label}`}>Menu</p>
         {tabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`w-full relative flex items-center gap-4 px-5 py-3.5 rounded-2xl text-left transition-all duration-300 group overflow-hidden ${
-              activeTab === tab.id
-                ? 'text-white font-bold shadow-[0_0_20px_rgba(99,102,241,0.2)]'
-                : 'text-indigo-200/60 hover:text-white hover:bg-white/5'
+            className={`w-full relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-200 text-sm font-medium overflow-hidden ${
+              activeTab === tab.id ? activeBtn : inactiveBtn
             }`}
           >
-            {activeTab === tab.id && (
-              <motion.div
-                layoutId="active-tab"
-                className="absolute inset-0 bg-gradient-to-r from-indigo-500/80 to-blue-600/80 border border-white/10"
-                initial={false}
-                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-              />
+            {activeTab === tab.id && dark && (
+              <div className="absolute inset-0 rounded-xl bg-gradient-to-r from-indigo-500/80 to-blue-600/80 border border-white/10" />
             )}
-            <span className="relative z-10 transition-transform group-hover:scale-110">
-              {tab.icon}
-            </span>
+            <span className="relative z-10">{tab.icon}</span>
             <span className="relative z-10">{tab.name}</span>
+            {activeTab === tab.id && (
+              <span className="ml-auto relative z-10 w-1.5 h-1.5 rounded-full bg-green-400" />
+            )}
           </button>
         ))}
       </nav>
 
-      <div className="p-6 mt-auto">
-        <button 
+      {/* Logout */}
+      <div className={`px-3 py-4 border-t ${divider}`}>
+        <button
           onClick={onLogout}
-          className="w-full flex items-center gap-3 px-5 py-3.5 rounded-2xl text-indigo-200/60 hover:text-rose-400 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-all font-bold"
+          className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${logoutBtn}`}
         >
-          <LogOut size={20} />
-          <span>Secure Logout</span>
+          <LogOut size={18} />
+          <span>Logout</span>
         </button>
       </div>
     </div>

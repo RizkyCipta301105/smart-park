@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Car, Activity, DollarSign, Clock, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { Car, Activity, DollarSign, Clock, TrendingUp } from 'lucide-react';
 
-export default function Dashboard() {
+export default function Dashboard({ dark }) {
   const [data, setData] = useState({
     total_capacity: 6,
     occupied: 0,
@@ -14,9 +14,7 @@ export default function Dashboard() {
   const fetchData = async () => {
     try {
       const res = await axios.get('http://localhost:8080/api/dashboard/stats');
-      if (res.data.success) {
-        setData(res.data.data);
-      }
+      if (res.data.success) setData(res.data.data);
     } catch (err) {
       console.log('Error fetching dashboard stats', err);
     }
@@ -24,110 +22,169 @@ export default function Dashboard() {
 
   useEffect(() => {
     fetchData();
-    const interval = setInterval(fetchData, 5000); // auto-refresh every 5 seconds
+    const interval = setInterval(fetchData, 5000);
     return () => clearInterval(interval);
   }, []);
 
-  const formatRupiah = (number) => {
-    return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(number);
-  };
+  const formatRupiah = (n) =>
+    new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n);
 
   const formatTimeAgo = (dateStr) => {
     const diff = new Date() - new Date(dateStr);
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'Just now';
-    if (mins < 60) return `${mins} mins ago`;
-    const hours = Math.floor(mins / 60);
-    return `${hours} hours ago`;
+    if (mins < 1) return 'Baru saja';
+    if (mins < 60) return `${mins} menit lalu`;
+    return `${Math.floor(mins / 60)} jam lalu`;
   };
 
+  const occupancyPct = data.total_capacity > 0
+    ? Math.round((data.occupied / data.total_capacity) * 100) : 0;
+
+  // ── Themed tokens ──────────────────────────────
+  const card      = dark
+    ? 'bg-[#0F172A]/60 backdrop-blur-md border border-white/8 shadow-[0_4px_30px_rgba(0,0,0,0.2)]'
+    : 'bg-white border border-gray-100 shadow-sm';
+  const cardText  = dark ? 'text-white'        : 'text-gray-900';
+  const cardSub   = dark ? 'text-indigo-300/50': 'text-gray-400';
+  const cardSub2  = dark ? 'text-indigo-300/30': 'text-gray-300';
+  const barTrack  = dark ? 'bg-white/5'        : 'bg-gray-100';
+  const barHover  = dark ? 'hover:bg-indigo-500/70' : 'hover:bg-gray-900';
+  const barFill   = dark ? 'bg-gradient-to-t from-indigo-600 to-blue-400' : 'bg-gray-200';
+  const tickText  = dark ? 'text-indigo-300/30': 'text-gray-300';
+  const selectCls = dark
+    ? 'bg-white/5 border border-white/10 text-indigo-200/70 outline-none rounded-lg px-3 py-1.5'
+    : 'bg-gray-50 border border-gray-200 text-gray-500 outline-none rounded-lg px-3 py-1.5';
+  const divider   = dark ? 'border-white/5'   : 'border-gray-100';
+
   const stats = [
-    { title: 'Total Capacity', value: data.total_capacity.toString(), icon: <Car size={24} />, color: 'from-blue-500 to-cyan-400', shadow: 'shadow-cyan-500/30' },
-    { title: 'Currently Occupied', value: data.occupied.toString(), icon: <Activity size={24} />, color: 'from-purple-500 to-pink-500', shadow: 'shadow-pink-500/30' },
-    { title: 'Available Slots', value: data.available.toString(), icon: <Clock size={24} />, color: 'from-emerald-400 to-teal-500', shadow: 'shadow-teal-500/30' },
-    { title: 'Today Revenue', value: formatRupiah(data.today_revenue), icon: <DollarSign size={24} />, color: 'from-amber-400 to-orange-500', shadow: 'shadow-orange-500/30' },
+    {
+      title: 'Total Kapasitas', value: data.total_capacity.toString(), sub: 'Slot parkir',
+      icon: <Car size={20} />,
+      iconBg: dark ? 'bg-blue-500/10 text-blue-400'   : 'bg-blue-50 text-blue-600',
+      trend: null,
+    },
+    {
+      title: 'Terisi', value: data.occupied.toString(), sub: `${occupancyPct}% kapasitas`,
+      icon: <Activity size={20} />,
+      iconBg: dark ? 'bg-orange-500/10 text-orange-400' : 'bg-orange-50 text-orange-500',
+      trend: null,
+    },
+    {
+      title: 'Tersedia', value: data.available.toString(), sub: 'Slot kosong',
+      icon: <Clock size={20} />,
+      iconBg: dark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-green-50 text-green-600',
+      trend: null,
+    },
+    {
+      title: 'Pendapatan Hari Ini', value: formatRupiah(data.today_revenue), sub: 'Total transaksi',
+      icon: <DollarSign size={20} />,
+      iconBg: dark ? 'bg-purple-500/10 text-purple-400' : 'bg-purple-50 text-purple-600',
+      trend: '+8%',
+    },
   ];
 
+  const barHeights = [40, 70, 45, 90, 65, 30, 85, 55, 100, 75, 40, 60];
+
   return (
-    <div className="space-y-8">
-      {/* Metric Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+    <div className="space-y-6">
+
+      {/* Stat Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((stat, idx) => (
-          <div key={idx} className="glass-panel rounded-3xl p-6 relative overflow-hidden group">
-            {/* Background decoration */}
-            <div className={`absolute -right-6 -top-6 w-24 h-24 bg-gradient-to-br ${stat.color} rounded-full opacity-20 group-hover:scale-150 group-hover:opacity-30 transition-all duration-500 blur-xl`} />
-            
-            <div className="flex items-start justify-between relative z-10">
-              <div>
-                <p className="text-sm font-semibold text-indigo-200/60 mb-1">{stat.title}</p>
-                <h3 className="text-4xl font-black text-white tracking-tight font-outfit">{stat.value}</h3>
-              </div>
-              <div className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${stat.color} flex items-center justify-center text-white shadow-lg ${stat.shadow} transform -rotate-6 group-hover:rotate-0 transition-transform`}>
+          <div key={idx} className={`rounded-2xl p-5 transition-colors duration-300 ${card}`}>
+            <div className="flex items-start justify-between mb-4">
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${stat.iconBg}`}>
                 {stat.icon}
               </div>
-            </div>
-            
-            <div className="mt-4 flex items-center gap-2 text-sm font-medium relative z-10">
-              {idx === 1 ? (
-                 <span className="text-rose-400 flex items-center"><ArrowUpRight size={16} /> 12%</span>
-              ) : idx === 3 ? (
-                 <span className="text-emerald-400 flex items-center"><ArrowUpRight size={16} /> 8%</span>
-              ) : (
-                 <span className="text-indigo-300/50 flex items-center">Real-time</span>
+              {stat.trend && (
+                <span className={`flex items-center gap-0.5 text-xs font-semibold px-2 py-0.5 rounded-full ${dark ? 'bg-emerald-500/10 text-emerald-400' : 'bg-green-50 text-green-600'}`}>
+                  <TrendingUp size={11} /> {stat.trend}
+                </span>
               )}
-              <span className="text-indigo-300/30 text-xs">vs last hour</span>
             </div>
+            <p className={`text-2xl font-black font-outfit tracking-tight ${cardText}`}>{stat.value}</p>
+            <p className={`text-xs font-semibold mt-1 ${cardSub}`}>{stat.title}</p>
+            <p className={`text-xs mt-0.5 ${cardSub2}`}>{stat.sub}</p>
           </div>
         ))}
       </div>
 
-      {/* Main Charts/Tables Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Activity Chart Placeholder */}
-        <div className="lg:col-span-2 glass-panel rounded-3xl p-8">
+      {/* Occupancy Bar */}
+      <div className={`rounded-2xl p-5 transition-colors duration-300 ${card}`}>
+        <div className="flex justify-between items-center mb-3">
+          <p className={`text-sm font-bold ${cardText}`}>Tingkat Hunian</p>
+          <span className={`text-sm font-black ${cardText}`}>{occupancyPct}%</span>
+        </div>
+        <div className={`w-full h-2.5 rounded-full overflow-hidden ${barTrack}`}>
+          <div
+            className="h-full rounded-full transition-all duration-700"
+            style={{
+              width: `${occupancyPct}%`,
+              background: occupancyPct > 80 ? '#EF4444' : occupancyPct > 50 ? '#F59E0B' : '#22C55E'
+            }}
+          />
+        </div>
+        <div className="flex justify-between mt-2">
+          <span className={`text-xs ${cardSub}`}>{data.occupied} terisi</span>
+          <span className={`text-xs ${cardSub}`}>{data.available} tersedia</span>
+        </div>
+      </div>
+
+      {/* Chart + Recent Events */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+        {/* Bar Chart */}
+        <div className={`lg:col-span-2 rounded-2xl p-6 transition-colors duration-300 ${card}`}>
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-xl font-bold text-white font-outfit">Activity Overview</h2>
-            <select className="bg-white/5 border border-white/10 text-sm font-medium text-indigo-200/70 rounded-xl px-4 py-2 outline-none focus:ring-2 focus:ring-indigo-500/50 appearance-none">
-              <option className="bg-slate-900">Today</option>
-              <option className="bg-slate-900">This Week</option>
+            <div>
+              <h2 className={`text-base font-bold font-outfit ${cardText}`}>Aktivitas Parkir</h2>
+              <p className={`text-xs mt-0.5 ${cardSub}`}>Kendaraan masuk &amp; keluar</p>
+            </div>
+            <select className={`text-xs font-semibold ${selectCls}`}>
+              <option className={dark ? 'bg-slate-900' : ''}>Hari Ini</option>
+              <option className={dark ? 'bg-slate-900' : ''}>Minggu Ini</option>
             </select>
           </div>
-          
-          {/* Beautiful Skeleton Chart */}
-          <div className="h-64 flex items-end justify-between gap-2">
-            {[40, 70, 45, 90, 65, 30, 85, 55, 100, 75, 40, 60].map((h, i) => (
-              <div key={i} className="w-full bg-white/5 rounded-t-lg relative group overflow-hidden">
-                <div 
-                  className="absolute bottom-0 w-full bg-gradient-to-t from-indigo-600 to-blue-400 rounded-t-lg transition-all duration-1000 group-hover:from-indigo-400 group-hover:to-blue-300"
-                  style={{ height: `${h}%` }}
-                />
-              </div>
+          <div className="h-48 flex items-end justify-between gap-1.5">
+            {barHeights.map((h, i) => (
+              <div
+                key={i}
+                className={`flex-1 rounded-t-md cursor-pointer transition-colors duration-200 ${barFill} ${barHover}`}
+                style={{ height: `${h}%` }}
+              />
+            ))}
+          </div>
+          <div className="flex justify-between mt-3">
+            {['00','02','04','06','08','10','12','14','16','18','20','22'].map(t => (
+              <span key={t} className={`text-[10px] flex-1 text-center ${tickText}`}>{t}</span>
             ))}
           </div>
         </div>
 
-        {/* Quick Recent Activity */}
-        <div className="glass-panel rounded-3xl p-8">
-          <h2 className="text-xl font-bold text-white mb-6 font-outfit">Recent Events</h2>
-          <div className="space-y-6">
+        {/* Recent Events */}
+        <div className={`rounded-2xl p-6 transition-colors duration-300 ${card}`}>
+          <h2 className={`text-base font-bold font-outfit mb-5 ${cardText}`}>Aktivitas Terbaru</h2>
+          <div className="space-y-4">
             {data.recent_logs.length === 0 ? (
-              <p className="text-sm text-indigo-300/50 italic">No recent activity.</p>
+              <div className="text-center py-8">
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-3 ${dark ? 'bg-white/5' : 'bg-gray-50'}`}>
+                  <Activity size={18} className={dark ? 'text-white/20' : 'text-gray-300'} />
+                </div>
+                <p className={`text-sm ${cardSub}`}>Belum ada aktivitas</p>
+              </div>
             ) : (
-              data.recent_logs.map((log, i) => {
-                const color = log.type === 'ENTRY' ? 'bg-emerald-500' : 'bg-rose-500';
-                const action = log.type === 'ENTRY' ? 'Entered' : 'Exited';
-                const residentType = log.resident_type === 'local' ? '(Member)' : '(Visitor)';
-                
+              data.recent_logs.map((log) => {
+                const isEntry = log.type === 'ENTRY';
                 return (
-                  <div key={log.id} className="flex gap-4 group">
-                    <div className="flex flex-col items-center">
-                      <div className={`w-3 h-3 rounded-full ${color} ring-4 ring-[#0B1120] shadow-[0_0_10px_currentColor] mt-1.5`} />
-                      {i !== data.recent_logs.length - 1 && <div className="w-0.5 h-full bg-white/5 mt-2 group-hover:bg-white/10 transition-colors" />}
+                  <div key={log.id} className="flex items-start gap-3">
+                    <div className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${isEntry ? 'bg-green-500' : 'bg-red-400'} ${dark && isEntry ? 'shadow-[0_0_8px_rgba(34,197,94,0.6)]' : ''}`} />
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-sm font-semibold truncate ${cardText}`}>{log.identifier}</p>
+                      <p className={`text-xs ${cardSub}`}>
+                        {isEntry ? 'Masuk' : 'Keluar'} · {log.resident_type === 'local' ? 'Member' : 'Pengunjung'}
+                      </p>
                     </div>
-                    <div>
-                      <p className="text-sm font-bold text-gray-200">{`${log.identifier} ${action} ${residentType}`}</p>
-                      <p className="text-xs font-medium text-indigo-300/40 mt-0.5">{formatTimeAgo(log.time)}</p>
-                    </div>
+                    <span className={`text-xs flex-shrink-0 ${cardSub2}`}>{formatTimeAgo(log.time)}</span>
                   </div>
                 );
               })

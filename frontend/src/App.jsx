@@ -6,11 +6,15 @@ import GateActivity from './components/GateActivity';
 import CameraFeed from './components/CameraFeed';
 import Transactions from './components/Transactions';
 import Login from './components/Login';
+import LandingPage from './components/LandingPage';
 import SettingsComponent from './components/Settings';
 import { Bell, Search, Settings, LogOut, Sun, Moon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 function App() {
+  const [showLanding, setShowLanding] = useState(() => {
+    return localStorage.getItem('isAuthenticated') !== 'true';
+  });
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     return localStorage.getItem('isAuthenticated') === 'true';
   });
@@ -41,6 +45,14 @@ function App() {
   };
 
   useEffect(() => {
+    if (isAuthenticated) {
+      document.body.classList.add('dashboard-active');
+    } else {
+      document.body.classList.remove('dashboard-active');
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
     function handleClickOutside(event) {
       if (notifRef.current && !notifRef.current.contains(event.target)) setShowNotifications(false);
       if (profileRef.current && !profileRef.current.contains(event.target)) setShowProfile(false);
@@ -52,6 +64,7 @@ function App() {
   const handleLogin = (userData) => {
     setUser(userData);
     setIsAuthenticated(true);
+    setShowLanding(false);
     localStorage.setItem('isAuthenticated', 'true');
     localStorage.setItem('user', JSON.stringify(userData));
   };
@@ -60,6 +73,7 @@ function App() {
     setIsAuthenticated(false);
     setUser(null);
     setActiveTab('dashboard');
+    setShowLanding(true);
     localStorage.removeItem('isAuthenticated');
     localStorage.removeItem('user');
   };
@@ -93,7 +107,10 @@ function App() {
   };
 
   if (!isAuthenticated) {
-    return <Login onLogin={handleLogin} />;
+    if (showLanding) {
+      return <LandingPage onGoToLogin={() => setShowLanding(false)} />;
+    }
+    return <Login onLogin={handleLogin} onBack={() => setShowLanding(true)} />;
   }
 
   // ── Themed tokens ──────────────────────────────────────────────

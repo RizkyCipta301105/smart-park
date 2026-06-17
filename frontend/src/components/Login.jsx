@@ -40,6 +40,14 @@ export default function Login({ onLogin, onBack }) {
         className="w-full max-w-md"
       >
         <div className="glass-panel rounded-[2rem] p-10 relative z-10">
+          {onBack && (
+            <button
+              onClick={onBack}
+              className="flex items-center gap-1.5 text-indigo-300/60 hover:text-indigo-300 text-xs font-semibold mb-6 transition-colors"
+            >
+              <ArrowLeft size={14} /> Kembali ke Beranda
+            </button>
+          )}
           <div className="flex flex-col items-center mb-10 text-center">
             <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500 to-blue-600 flex items-center justify-center shadow-[0_0_20px_rgba(99,102,241,0.4)] mb-6">
               <ShieldCheck className="text-white" size={36} />

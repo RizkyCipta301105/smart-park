@@ -8,19 +8,23 @@
 html, body {
   margin: 0;
   padding: 0;
-  overflow: hidden;
   max-width: 100vw;
   width: 100%;
-  height: 100%;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Dashboard mode — lock scroll ke dalam container */
+body.dashboard-active,
+body.dashboard-active #root {
+  overflow: hidden;
+  height: 100%;
+}
+
+/* Default / landing page — scroll normal */
 #root {
   width: 100%;
-  height: 100%;
-  overflow: hidden;
 }
 
 h1, h2, h3, h4, h5, h6, .font-outfit {
